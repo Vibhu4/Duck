@@ -4,64 +4,35 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Retro Duck Hunt AR/VR</title>
-    <link rel="stylesheet" href="style.css">
-    <!-- Include A-Frame -->
+    <!-- We no longer need 2D CSS because all UI is inside VR -->
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+    </style>
     <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
     <script src="main.js"></script>
 </head>
 <body>
-    <!-- 2D UI Overlay -->
-    <div id="ui-layer">
-        <div id="hud" class="hidden">
-            <div class="score-container">SCORE: <span id="score">0</span></div>
-            <div class="lives-container">LIVES: <span id="lives">3</span></div>
-        </div>
-        <div id="start-screen">
-            <h1>DUCK HUNT</h1>
-            <p>Shoot the yellow ducks. Avoid the red ones!</p>
-            <button id="start-btn">START GAME</button>
-            <button id="vr-btn" class="secondary-btn">ENTER VR / AR</button>
-        </div>
-        <div id="game-over-screen" class="hidden">
-            <h1>GAME OVER</h1>
-            <p>Final Score: <span id="final-score">0</span></p>
-            <button id="restart-btn">PLAY AGAIN</button>
-        </div>
-    </div>
-
-    <!-- A-Frame Scene -->
     <a-scene embedded vr-mode-ui="enabled: true" id="game-scene" cursor="rayOrigin: mouse">
         <!-- Environment -->
-        <a-sky color="#5c94fc"></a-sky> <!-- classic blue sky -->
-        
-        <!-- Sun -->
+        <a-sky color="#5c94fc"></a-sky> 
         <a-sphere position="10 20 -20" radius="3" color="#FFEB3B"></a-sphere>
-
-        <!-- Ground / Grass -->
         <a-plane position="0 0 -5" rotation="-90 0 0" width="100" height="100" color="#228B22"></a-plane>
 
         <!-- Scenery (Trees) -->
-        <!-- Tree 1 -->
         <a-entity position="-5 0 -8">
             <a-cylinder color="#8B4513" height="3" radius="0.4" position="0 1.5 0"></a-cylinder>
             <a-cone color="#006400" height="4" radius-bottom="2" position="0 4 0"></a-cone>
             <a-cone color="#006400" height="3" radius-bottom="1.5" position="0 5.5 0"></a-cone>
         </a-entity>
-
-        <!-- Tree 2 -->
         <a-entity position="6 0 -10">
             <a-cylinder color="#8B4513" height="4" radius="0.5" position="0 2 0"></a-cylinder>
             <a-cone color="#006400" height="5" radius-bottom="2.5" position="0 5 0"></a-cone>
             <a-cone color="#006400" height="4" radius-bottom="1.8" position="0 7 0"></a-cone>
         </a-entity>
-
-        <!-- Tree 3 -->
         <a-entity position="-10 0 -12">
             <a-cylinder color="#8B4513" height="2" radius="0.3" position="0 1 0"></a-cylinder>
             <a-cone color="#006400" height="3" radius-bottom="1.5" position="0 3 0"></a-cone>
         </a-entity>
-
-        <!-- Tree 4 -->
         <a-entity position="12 0 -7">
             <a-cylinder color="#8B4513" height="2.5" radius="0.35" position="0 1.25 0"></a-cylinder>
             <a-cone color="#006400" height="3.5" radius-bottom="1.8" position="0 3.5 0"></a-cone>
@@ -70,7 +41,7 @@
         <!-- Player Camera & Controls -->
         <a-entity id="rig" position="0 1.6 0">
             <a-camera id="camera" look-controls wasd-controls="enabled: false">
-                <!-- Reticle for VR without controllers -->
+                <!-- Fallback Reticle for VR without controllers -->
                 <a-entity cursor="fuse: false;"
                           position="0 0 -1"
                           geometry="primitive: ring; radiusInner: 0.02; radiusOuter: 0.03"
@@ -78,13 +49,46 @@
                           raycaster="objects: .clickable"
                           id="reticle">
                 </a-entity>
+                
+                <!-- HUD attached to camera -->
+                <a-text id="hud-score" value="SCORE: 0" position="-1.5 0.8 -2" color="#FFF" align="left" width="4" font="mozillavr"></a-text>
+                <a-text id="hud-lives" value="LIVES: 3" position="1.5 0.8 -2" color="#FFF" align="right" width="4" font="mozillavr"></a-text>
+                <a-text id="hud-points" value="POINTS: 0" position="-1.5 0.6 -2" color="#FFD700" align="left" width="3" font="mozillavr"></a-text>
             </a-camera>
 
-            <!-- VR Laser Controls -->
-            <a-entity laser-controls="hand: left" raycaster="objects: .clickable; far: 100"></a-entity>
-            <a-entity laser-controls="hand: right" raycaster="objects: .clickable; far: 100"></a-entity>
+            <!-- VR Controllers for Quest 3 with haptics -->
+            <a-entity id="left-controller" oculus-touch-controls="hand: left" laser-controls="hand: left" raycaster="objects: .clickable; far: 100" haptics="dur: 50; force: 0.5"></a-entity>
+            <a-entity id="right-controller" oculus-touch-controls="hand: right" laser-controls="hand: right" raycaster="objects: .clickable; far: 100" haptics="dur: 50; force: 0.5"></a-entity>
         </a-entity>
         
+        <!-- 3D UI Menu Billboard -->
+        <a-entity id="menu-board" position="0 2 -4">
+            <a-plane color="#222" width="4" height="3" opacity="0.9"></a-plane>
+            <a-text value="DUCK HUNT VR" position="0 1.1 0.1" align="center" width="6" color="#FFEB3B"></a-text>
+            <a-text id="menu-subtitle" value="Shoot Yellow. Avoid Red." position="0 0.6 0.1" align="center" width="3" color="#FFF"></a-text>
+            
+            <!-- Start Button -->
+            <a-entity class="clickable" id="start-btn" position="0 0.1 0.1">
+                <a-plane color="#4CAF50" width="1.5" height="0.4"></a-plane>
+                <a-text value="START GAME" align="center" position="0 0 0.01" width="3" color="#FFF"></a-text>
+            </a-entity>
+
+            <!-- Upgrade Shop -->
+            <a-text value="--- SHOP ---" position="0 -0.4 0.1" align="center" width="3" color="#FFD700"></a-text>
+            
+            <a-entity class="clickable" id="upgrade-slow-btn" position="-1 -0.8 0.1">
+                <a-plane color="#2196F3" width="1.8" height="0.3"></a-plane>
+                <a-text value="Slow Ducks (200 pts)" align="center" position="0 0 0.01" width="2" color="#FFF"></a-text>
+            </a-entity>
+
+            <a-entity class="clickable" id="upgrade-life-btn" position="1 -0.8 0.1">
+                <a-plane color="#E91E63" width="1.8" height="0.3"></a-plane>
+                <a-text value="+1 Life (500 pts)" align="center" position="0 0 0.01" width="2" color="#FFF"></a-text>
+            </a-entity>
+            
+            <a-text id="upgrade-msg" value="" position="0 -1.2 0.1" align="center" width="2.5" color="#4CAF50"></a-text>
+        </a-entity>
+
         <!-- Duck Container -->
         <a-entity id="duck-container"></a-entity>
     </a-scene>

@@ -1,14 +1,12 @@
-// Register the Voxel Duck Component
 AFRAME.registerComponent('voxel-duck', {
     schema: {
         isBad: {type: 'boolean', default: false}
     },
     init: function () {
-        const color = this.data.isBad ? '#D32F2F' : '#FFEB3B'; // Red for bad, Yellow for good
-        const billColor = '#FF9800'; // Orange
-        const eyeColor = '#000000'; // Black
+        const color = this.data.isBad ? '#D32F2F' : '#FFEB3B'; 
+        const billColor = '#FF9800'; 
+        const eyeColor = '#000000'; 
         
-        // Body
         const body = document.createElement('a-box');
         body.setAttribute('color', color);
         body.setAttribute('width', '1.0');
@@ -16,7 +14,6 @@ AFRAME.registerComponent('voxel-duck', {
         body.setAttribute('depth', '1.2');
         this.el.appendChild(body);
         
-        // Head
         const head = document.createElement('a-box');
         head.setAttribute('color', color);
         head.setAttribute('width', '0.6');
@@ -25,7 +22,6 @@ AFRAME.registerComponent('voxel-duck', {
         head.setAttribute('position', '0 0.6 0.3');
         this.el.appendChild(head);
         
-        // Bill
         const bill = document.createElement('a-box');
         bill.setAttribute('color', billColor);
         bill.setAttribute('width', '0.4');
@@ -34,7 +30,6 @@ AFRAME.registerComponent('voxel-duck', {
         bill.setAttribute('position', '0 0.5 0.7');
         this.el.appendChild(bill);
 
-        // Eyes
         const leftEye = document.createElement('a-box');
         leftEye.setAttribute('color', eyeColor);
         leftEye.setAttribute('width', '0.1');
@@ -51,7 +46,6 @@ AFRAME.registerComponent('voxel-duck', {
         rightEye.setAttribute('position', '0.3 0.7 0.5');
         this.el.appendChild(rightEye);
         
-        // Wings
         const leftWing = document.createElement('a-box');
         leftWing.setAttribute('color', color);
         leftWing.setAttribute('width', '0.2');
@@ -68,7 +62,6 @@ AFRAME.registerComponent('voxel-duck', {
         rightWing.setAttribute('position', '0.6 0 0');
         this.el.appendChild(rightWing);
 
-        // Hitbox
         const hitBox = document.createElement('a-box');
         hitBox.setAttribute('width', '1.5');
         hitBox.setAttribute('height', '1.5');
@@ -81,28 +74,65 @@ AFRAME.registerComponent('voxel-duck', {
 
 let score = 0;
 let lives = 3;
+let points = 0; // Currency for shop
 let isPlaying = false;
 let spawnInterval;
-let ducks = [];
+let baseDuckDuration = 4000; // Milliseconds to cross screen
 
 document.addEventListener('DOMContentLoaded', () => {
+    const menuBoard = document.getElementById('menu-board');
     const startBtn = document.getElementById('start-btn');
-    const restartBtn = document.getElementById('restart-btn');
-    const vrBtn = document.getElementById('vr-btn');
-    const startScreen = document.getElementById('start-screen');
-    const gameOverScreen = document.getElementById('game-over-screen');
-    const hud = document.getElementById('hud');
-    const scoreDisplay = document.getElementById('score');
-    const livesDisplay = document.getElementById('lives');
-    const finalScoreDisplay = document.getElementById('final-score');
-    const scene = document.querySelector('a-scene');
+    const upgradeSlowBtn = document.getElementById('upgrade-slow-btn');
+    const upgradeLifeBtn = document.getElementById('upgrade-life-btn');
     
-    vrBtn.addEventListener('click', () => {
-        scene.enterVR();
+    const hudScore = document.getElementById('hud-score');
+    const hudLives = document.getElementById('hud-lives');
+    const hudPoints = document.getElementById('hud-points');
+    const menuSubtitle = document.getElementById('menu-subtitle');
+    const upgradeMsg = document.getElementById('upgrade-msg');
+    
+    const leftController = document.getElementById('left-controller');
+    const rightController = document.getElementById('right-controller');
+
+    function triggerHaptic() {
+        if (leftController && leftController.components.haptics) leftController.components.haptics.pulse(0.5, 50);
+        if (rightController && rightController.components.haptics) rightController.components.haptics.pulse(0.5, 50);
+    }
+
+    startBtn.addEventListener('mousedown', () => {
+        triggerHaptic();
+        startGame();
     });
 
-    startBtn.addEventListener('click', startGame);
-    restartBtn.addEventListener('click', startGame);
+    upgradeSlowBtn.addEventListener('mousedown', () => {
+        triggerHaptic();
+        if (points >= 200) {
+            points -= 200;
+            baseDuckDuration += 1000; // Slower ducks
+            updateHUD();
+            showUpgradeMsg("Upgraded! Ducks are slower.", "#4CAF50");
+        } else {
+            showUpgradeMsg("Not enough points!", "#F44336");
+        }
+    });
+
+    upgradeLifeBtn.addEventListener('mousedown', () => {
+        triggerHaptic();
+        if (points >= 500) {
+            points -= 500;
+            lives++;
+            updateHUD();
+            showUpgradeMsg("Upgraded! +1 Life.", "#4CAF50");
+        } else {
+            showUpgradeMsg("Not enough points!", "#F44336");
+        }
+    });
+
+    function showUpgradeMsg(msg, color) {
+        upgradeMsg.setAttribute('value', msg);
+        upgradeMsg.setAttribute('color', color);
+        setTimeout(() => { upgradeMsg.setAttribute('value', ''); }, 2000);
+    }
 
     function startGame() {
         score = 0;
@@ -110,19 +140,17 @@ document.addEventListener('DOMContentLoaded', () => {
         isPlaying = true;
         updateHUD();
         
-        startScreen.classList.add('hidden');
-        gameOverScreen.classList.add('hidden');
-        hud.classList.remove('hidden');
+        // Hide Menu
+        menuBoard.setAttribute('visible', 'false');
+        startBtn.classList.remove('clickable');
+        upgradeSlowBtn.classList.remove('clickable');
+        upgradeLifeBtn.classList.remove('clickable');
         
         const container = document.getElementById('duck-container');
         while (container.firstChild) {
             container.removeChild(container.firstChild);
         }
-        ducks = [];
 
-        document.getElementById('ui-layer').style.pointerEvents = 'none';
-
-        // Spawn duck every 2 seconds
         spawnInterval = setInterval(spawnDuck, 2000);
     }
 
@@ -130,17 +158,21 @@ document.addEventListener('DOMContentLoaded', () => {
         isPlaying = false;
         clearInterval(spawnInterval);
         
-        hud.classList.add('hidden');
-        gameOverScreen.classList.remove('hidden');
-        finalScoreDisplay.innerText = score;
+        // Show Menu
+        menuBoard.setAttribute('visible', 'true');
+        menuSubtitle.setAttribute('value', `GAME OVER. Final Score: ${score}`);
         
-        document.getElementById('ui-layer').style.pointerEvents = 'auto';
+        startBtn.classList.add('clickable');
+        upgradeSlowBtn.classList.add('clickable');
+        upgradeLifeBtn.classList.add('clickable');
     }
 
     function updateHUD() {
-        scoreDisplay.innerText = score;
-        livesDisplay.innerText = lives;
-        if (lives <= 0) {
+        hudScore.setAttribute('value', `SCORE: ${score}`);
+        hudLives.setAttribute('value', `LIVES: ${lives}`);
+        hudPoints.setAttribute('value', `POINTS: ${points}`);
+        
+        if (lives <= 0 && isPlaying) {
             gameOver();
         }
     }
@@ -151,15 +183,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const container = document.getElementById('duck-container');
         const duck = document.createElement('a-entity');
         
-        // 20% chance of a bad duck (lose a life if shot)
         const isBad = Math.random() < 0.2;
-        
-        // Randomize spawn side (left or right)
         const fromLeft = Math.random() < 0.5;
         const startX = fromLeft ? -15 : 15;
         const endX = fromLeft ? 15 : -15;
-        
-        // Random height and distance
         const startY = 2 + Math.random() * 5;
         const endY = 2 + Math.random() * 5;
         const z = -6 - Math.random() * 5;
@@ -168,35 +195,53 @@ document.addEventListener('DOMContentLoaded', () => {
         duck.setAttribute('position', `${startX} ${startY} ${z}`);
         
         if (!fromLeft) {
-            duck.setAttribute('rotation', '0 -90 0'); // Face left
+            duck.setAttribute('rotation', '0 -90 0'); 
         } else {
-            duck.setAttribute('rotation', '0 90 0'); // Face right
+            duck.setAttribute('rotation', '0 90 0'); 
         }
         
-        // Flight animation
-        const duration = 3000 + Math.random() * 2000; 
-        duck.setAttribute('animation', `property: position; to: ${endX} ${endY} ${z}; dur: ${duration}; easing: linear`);
+        const duration = baseDuckDuration + Math.random() * 2000; 
+        duck.setAttribute('animation__flight', `property: position; to: ${endX} ${endY} ${z}; dur: ${duration}; easing: linear`);
         
+        let isDead = false;
+
         duck.addEventListener('mousedown', function() {
-            if (!isPlaying) return;
+            if (!isPlaying || isDead) return;
+            triggerHaptic();
+            isDead = true;
             
             if (isBad) {
-                lives--; // Shot the wrong duck!
+                lives--;
             } else {
                 score += 100;
+                points += 50;
             }
             updateHUD();
             
-            if (duck.parentNode) {
-                duck.parentNode.removeChild(duck);
+            // DEATH EFFECT
+            duck.removeAttribute('animation__flight');
+            
+            const currentPos = duck.getAttribute('position');
+            duck.setAttribute('animation__fall', `property: position; to: ${currentPos.x} -5 ${currentPos.z}; dur: 1000; easing: easeInQuad`);
+            duck.setAttribute('animation__spin', `property: rotation; to: 720 720 720; dur: 1000; easing: linear`);
+            
+            const hitbox = duck.querySelector('.clickable');
+            if(hitbox) {
+                hitbox.classList.remove('clickable');
             }
+
+            setTimeout(() => {
+                if (duck.parentNode) {
+                    duck.parentNode.removeChild(duck);
+                }
+            }, 1000);
         });
         
-        duck.addEventListener('animationcomplete', function() {
+        duck.addEventListener('animationcomplete__flight', function() {
+            if (isDead) return;
             if (duck.parentNode) {
                 duck.parentNode.removeChild(duck);
                 if (!isBad && isPlaying) {
-                    // Missed a good duck, lose a life
                     lives--;
                     updateHUD();
                 }
